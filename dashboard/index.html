@@ -1,0 +1,1268 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>能耗管理系统 / Energy EMS</title>
+<style>
+  :root {
+    --bg: #f4f6fb; --surface: #ffffff; --surface-2: #f8fafc; --surface-3: #eef2f9;
+    --ink: #0f172a; --ink-2: #475569; --muted: #8a94a6;
+    --line: #e5e9f2; --line-strong: #d3dae6;
+    --brand: #2563eb; --brand-ink: #1d4ed8; --brand-soft: #eef4ff;
+    --ok: #059669; --ok-soft: #ecfdf5;
+    --warn: #b45309; --warn-soft: #fffbeb;
+    --err: #dc2626; --err-soft: #fef2f2;
+    --sidebar: #0b1220; --sidebar-2: #111a2e; --sidebar-ink: #cbd5e1;
+    --radius: 14px; --radius-sm: 9px;
+    --shadow: 0 1px 2px rgba(15,23,42,.04), 0 10px 28px -18px rgba(15,23,42,.28);
+    --font: "SF Pro Text", -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC",
+            "Microsoft YaHei", sans-serif;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #0b1120; --surface: #131c2e; --surface-2: #182238; --surface-3: #1e2a42;
+      --ink: #e8eefb; --ink-2: #b6c2d9; --muted: #8494ae;
+      --line: #233149; --line-strong: #2f3f5c;
+      --brand: #60a5fa; --brand-ink: #93c5fd; --brand-soft: #17263f;
+      --ok: #34d399; --ok-soft: #10281f;
+      --warn: #fbbf24; --warn-soft: #2a2110;
+      --err: #f87171; --err-soft: #2a1414;
+      --sidebar: #070c16; --sidebar-2: #0d1526; --sidebar-ink: #b8c4d8;
+      --shadow: 0 1px 2px rgba(0,0,0,.3), 0 16px 40px -24px rgba(0,0,0,.7);
+    }
+  }
+  * { box-sizing: border-box; }
+  html { color-scheme: light dark; }
+  body { margin: 0; background: var(--bg); color: var(--ink); font: 13.5px/1.55 var(--font);
+         -webkit-font-smoothing: antialiased; }
+  .app { display: flex; min-height: 100vh; }
+
+  /* ===== 侧栏 ===== */
+  .sidebar { width: 236px; flex: 0 0 236px; position: sticky; top: 0; height: 100vh;
+             display: flex; flex-direction: column; gap: 8px; padding: 18px 14px;
+             background: linear-gradient(180deg, var(--sidebar), var(--sidebar-2));
+             color: var(--sidebar-ink); }
+  .brand { display: flex; align-items: center; gap: 10px; padding: 2px 6px 14px; }
+  .brand-mark { width: 36px; height: 36px; border-radius: 10px; flex: 0 0 36px;
+                display: grid; place-items: center; color: #fff;
+                background: linear-gradient(135deg, #3b82f6, #1d4ed8);
+                box-shadow: 0 6px 16px -6px rgba(37,99,235,.8); }
+  .brand-mark svg { width: 20px; height: 20px; }
+  .brand-text { display: flex; flex-direction: column; line-height: 1.25; min-width: 0; }
+  .brand-text strong { color: #fff; font-size: 14.5px; letter-spacing: .2px; }
+  .brand-text span { color: #7f8da6; font-size: 11px; letter-spacing: .4px; }
+  .sidebar nav { display: flex; flex-direction: column; gap: 3px; flex: 1; }
+  .sidebar nav button { position: relative; display: flex; align-items: center; gap: 10px;
+    width: 100%; padding: 9px 11px; border: 0; border-radius: var(--radius-sm);
+    background: transparent; color: #93a1b8; font: inherit; font-size: 13px; text-align: left;
+    cursor: pointer; transition: background .15s, color .15s; }
+  .sidebar nav button .ico { width: 17px; height: 17px; flex: 0 0 17px; opacity: .85; }
+  .sidebar nav button:hover { background: rgba(255,255,255,.055); color: #e2e8f0; }
+  .sidebar nav button.active { background: rgba(59,130,246,.16); color: #fff; font-weight: 600; }
+  .sidebar nav button.active::before { content: ""; position: absolute; left: -14px; top: 9px;
+    bottom: 9px; width: 3px; border-radius: 0 3px 3px 0; background: #3b82f6; }
+  .sidebar-foot { border-top: 1px solid rgba(255,255,255,.08); padding: 12px 8px 2px;
+                  display: flex; flex-direction: column; gap: 7px; }
+  .mode-row { display: flex; align-items: center; gap: 8px; font-size: 11.5px; color: #8b9ab1; }
+  .status-dot { width: 7px; height: 7px; border-radius: 50%; background: #34d399;
+                box-shadow: 0 0 0 3px rgba(52,211,153,.16); }
+  .badge { display: inline-block; padding: 2px 8px; border-radius: 20px; font-size: 11px;
+           font-weight: 600; letter-spacing: .3px; background: rgba(59,130,246,.18); color: #93c5fd; }
+  .badge.live { background: rgba(52,211,153,.16); color: #6ee7b7; }
+  .ver { font-size: 10.5px; color: #5b6a82; letter-spacing: .3px; }
+
+  /* ===== 顶部栏 ===== */
+  .shell { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+  .topbar { position: sticky; top: 0; z-index: 20; display: flex; align-items: center;
+            justify-content: space-between; gap: 16px; padding: 14px 28px;
+            background: color-mix(in srgb, var(--bg) 86%, transparent);
+            backdrop-filter: blur(10px); border-bottom: 1px solid var(--line); }
+  .page-head h1 { margin: 0; font-size: 18px; font-weight: 650; letter-spacing: -.2px; }
+  .page-head p { margin: 1px 0 0; font-size: 10.5px; color: var(--muted);
+                 letter-spacing: .12em; text-transform: uppercase; }
+  .header-actions { display: flex; gap: 8px; align-items: center; }
+
+  main { padding: 22px 28px 48px; max-width: 1400px; width: 100%; margin: 0 auto; }
+  .tab { display: none; }
+  .tab.active { display: block; animation: fade .18s ease-out; }
+  @keyframes fade { from { opacity: 0; transform: translateY(3px); } to { opacity: 1; transform: none; } }
+
+  /* ===== 卡片 ===== */
+  .card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius);
+          padding: 18px 20px; margin-bottom: 16px; box-shadow: var(--shadow); }
+  .card-head { display: flex; align-items: center; justify-content: space-between;
+               gap: 12px; margin-bottom: 14px; }
+  h2 { margin: 0 0 14px; font-size: 15.5px; font-weight: 650; letter-spacing: -.1px; }
+  h3 { margin: 0; font-size: 13.5px; font-weight: 650; letter-spacing: -.05px; }
+  .chip { font-size: 10px; letter-spacing: .08em; color: var(--muted); background: var(--surface-2);
+          border: 1px solid var(--line); padding: 3px 8px; border-radius: 20px; white-space: nowrap; }
+  .flexbetween { display: flex; justify-content: space-between; align-items: center;
+                 gap: 12px; flex-wrap: wrap; margin-bottom: 14px; }
+  .flexbetween h2 { margin: 0; }
+
+  /* ===== KPI ===== */
+  .grid { display: grid; gap: 14px; }
+  .cards { grid-template-columns: repeat(4, minmax(0, 1fr)); margin-bottom: 16px; }
+  .kpi { position: relative; overflow: hidden; background: var(--surface);
+         border: 1px solid var(--line); border-radius: var(--radius); padding: 16px 18px 14px;
+         box-shadow: var(--shadow); }
+  .kpi::after { content: ""; position: absolute; inset: 0 0 auto; height: 2px;
+                background: linear-gradient(90deg, var(--brand), transparent 70%); opacity: .55; }
+  .kpi-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+  .kpi-label { font-size: 11.5px; color: var(--ink-2); font-weight: 500; }
+  .kpi-ico { width: 30px; height: 30px; border-radius: 8px; display: grid; place-items: center;
+             background: var(--brand-soft); color: var(--brand); }
+  .kpi-ico svg { width: 16px; height: 16px; }
+  .kpi-value { margin-top: 10px; font-size: 27px; font-weight: 680; letter-spacing: -.6px;
+               font-variant-numeric: tabular-nums; line-height: 1.1; color: var(--ink);
+               overflow-wrap: anywhere; }
+  .kpi-value.small { font-size: 17px; letter-spacing: -.2px; padding-top: 10px; }
+  .kpi-foot { margin-top: 6px; font-size: 9.5px; letter-spacing: .14em; color: var(--muted); }
+
+  /* ===== 图表 ===== */
+  .charts { grid-template-columns: repeat(2, minmax(0, 1fr)); margin-bottom: 16px; }
+  .charts .card { margin-bottom: 0; }
+  svg { width: 100%; height: auto; display: block; }
+
+  /* ===== 表单 ===== */
+  .row { display: flex; flex-wrap: wrap; gap: 10px; align-items: end; margin-bottom: 12px; }
+  label { display: flex; flex-direction: column; gap: 5px; font-size: 11px; color: var(--muted);
+          letter-spacing: .02em; }
+  .field { gap: 7px; }
+  input, select, textarea { padding: 9px 11px; border: 1px solid var(--line-strong);
+    border-radius: var(--radius-sm); font: inherit; font-size: 13px; background: var(--surface);
+    color: var(--ink); min-width: 130px; transition: border-color .15s, box-shadow .15s; }
+  input:focus, select:focus, textarea:focus { outline: none; border-color: var(--brand);
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--brand) 18%, transparent); }
+  select { appearance: none; padding-right: 30px;
+    background-image: linear-gradient(45deg, transparent 50%, var(--muted) 50%),
+                      linear-gradient(135deg, var(--muted) 50%, transparent 50%);
+    background-position: calc(100% - 15px) 52%, calc(100% - 10px) 52%;
+    background-size: 5px 5px, 5px 5px; background-repeat: no-repeat; }
+  label > input, label > select, label > textarea { width: 100%; }
+  textarea { min-height: 64px; resize: vertical; }
+  .formgrid { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px; }
+
+  /* ===== 按钮 ===== */
+  button.primary, button.ghost { display: inline-flex; align-items: center; justify-content: center;
+    gap: 6px; height: 36px; padding: 0 15px; border-radius: var(--radius-sm); font: inherit;
+    font-size: 12.5px; font-weight: 600; cursor: pointer; white-space: nowrap;
+    transition: background .15s, border-color .15s, color .15s, transform .06s; }
+  button.primary { background: var(--brand); color: #fff; border: 1px solid var(--brand); }
+  button.primary:hover { background: var(--brand-ink); border-color: var(--brand-ink); }
+  button.ghost { background: var(--surface); color: var(--ink-2); border: 1px solid var(--line-strong); }
+  button.ghost:hover { border-color: var(--brand); color: var(--brand); background: var(--brand-soft); }
+  button.small { height: 28px; padding: 0 10px; font-size: 11.5px; border-radius: 7px; }
+  button.danger { color: var(--err); }
+  button.danger:hover { border-color: var(--err); color: var(--err); background: var(--err-soft); }
+  button.block { width: 100%; height: 40px; margin-top: 4px; }
+  button:active { transform: translateY(.5px); }
+  button:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }
+
+  /* ===== 表格 ===== */
+  .tablewrap { overflow: auto; border: 1px solid var(--line); border-radius: var(--radius-sm);
+               max-height: 560px; }
+  .tablewrap.tall { max-height: 480px; }
+  table { width: 100%; border-collapse: separate; border-spacing: 0; font-size: 12.5px; }
+  th, td { padding: 9px 12px; text-align: left; white-space: nowrap; }
+  th { position: sticky; top: 0; z-index: 1; background: var(--surface-2);
+       color: var(--muted); font-size: 10.5px; font-weight: 600; letter-spacing: .06em;
+       text-transform: uppercase; border-bottom: 1px solid var(--line); }
+  td { border-bottom: 1px solid var(--line); color: var(--ink-2); }
+  tbody tr:last-child td { border-bottom: 0; }
+  tbody tr:hover td { background: var(--brand-soft); color: var(--ink); }
+  td:first-child { color: var(--muted); font-variant-numeric: tabular-nums; }
+
+  /* ===== 登录 ===== */
+  .login { min-height: calc(100vh - 160px); display: grid; place-items: center;
+           background:
+             radial-gradient(700px 320px at 50% 0%, color-mix(in srgb, var(--brand) 10%, transparent), transparent 70%); }
+  .login-card { width: 100%; max-width: 370px; background: var(--surface);
+                border: 1px solid var(--line); border-radius: 18px; padding: 30px 28px 24px;
+                box-shadow: 0 24px 60px -32px rgba(15,23,42,.35); }
+  .login-mark { width: 42px; height: 42px; border-radius: 12px; display: grid; place-items: center;
+                color: #fff; background: linear-gradient(135deg, #3b82f6, #1d4ed8);
+                box-shadow: 0 8px 20px -8px rgba(37,99,235,.75); margin-bottom: 16px; }
+  .login-mark svg { width: 22px; height: 22px; }
+  .login-card h2 { margin: 0; font-size: 19px; }
+  .login-sub { margin: 4px 0 20px; font-size: 9.5px; letter-spacing: .16em;
+               color: var(--muted); text-transform: uppercase; }
+  .login-card input { width: 100%; height: 40px; }
+  .login-card .field + .field { margin-top: 10px; }
+  .login-card .muted[data-i18n="pw_rule"] { margin: 0 0 4px; line-height: 1.5; }
+  .center { text-align: center; margin: 10px 0 0; }
+
+  /* ===== 其他 ===== */
+  .empty { padding: 26px; text-align: center; color: var(--muted); background: var(--surface-2);
+           border: 1px dashed var(--line-strong); border-radius: var(--radius-sm); }
+  .toast { position: fixed; right: 22px; bottom: 22px; z-index: 99; display: none;
+           max-width: 400px; padding: 11px 16px; border-radius: 10px; color: #fff;
+           background: #0f172a; box-shadow: 0 16px 40px -16px rgba(0,0,0,.55);
+           font-size: 12.5px; border-left: 3px solid #34d399; }
+  .toast.error { border-left-color: #f87171; }
+  .muted { color: var(--muted); font-size: 11.5px; }
+  .hint { background: var(--warn-soft); border: 1px solid color-mix(in srgb, var(--warn) 28%, transparent);
+          color: var(--warn); padding: 10px 12px; border-radius: var(--radius-sm);
+          margin-top: 10px; font-size: 12px; }
+  code, pre { background: var(--surface-2); border: 1px solid var(--line); border-radius: 7px;
+              padding: 2px 6px; font-size: 11.5px; color: var(--ink-2); }
+  pre { padding: 12px; overflow: auto; }
+
+  #latestTable th:first-child, #latestTable td:first-child { display: none; }
+
+  /* ===== 设备链路 ===== */
+  .link-list { display: flex; flex-wrap: wrap; gap: 8px; }
+  .link-item { display: flex; align-items: center; gap: 7px; padding: 6px 11px;
+    border: 1px solid var(--line); border-radius: 20px; background: var(--surface-2);
+    font-size: 12px; max-width: 100%; }
+  .link-item .link-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 220px; }
+  .link-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--muted); flex: 0 0 8px; }
+  .link-state { color: var(--muted); font-size: 11px; }
+  .link-item.online .link-dot { background: var(--ok); }
+  .link-item.offline { border-color: color-mix(in srgb, var(--err) 42%, transparent); background: var(--err-soft); }
+  .link-item.offline .link-dot { background: var(--err); }
+  .link-item.offline .link-name, .link-item.offline .link-state { color: var(--err); }
+  .link-item.never { border-color: color-mix(in srgb, var(--warn) 42%, transparent); background: var(--warn-soft); }
+  .link-item.never .link-dot { background: var(--warn); }
+  .link-item.never .link-state { color: var(--warn); }
+  .link-item.disabled, .link-item.manual, .link-item.demo { opacity: .62; }
+  .qtag { font-size: 11px; padding: 1px 7px; border-radius: 20px; background: var(--surface-3); color: var(--ink-2); }
+  .qtag.bad { background: var(--err-soft); color: var(--err); }
+  .qtag.warn { background: var(--warn-soft); color: var(--warn); }
+  .qtag.manual { background: var(--brand-soft); color: var(--brand-ink); }
+
+  /* ===== 报表预览 ===== */
+  .report-preview { max-height: 620px; overflow: auto; border: 1px solid var(--line);
+                    border-radius: var(--radius-sm); }
+  .report-preview table { font-size: 12px; }
+  .report-preview td:first-child { color: var(--ink-2); }
+  #tab-report .flexbetween { align-items: flex-start; }
+  #tab-report .row { gap: 8px; }
+
+  /* 概览卡内的 KPI 减重，避免卡片套卡片 */
+  #tab-dashboard .kpi { background: var(--surface-2); box-shadow: none; }
+  #tab-dashboard .kpi::after { opacity: .35; }
+
+  /* ===== 响应式 ===== */
+  @media (max-width: 1100px) {
+    .cards { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .charts { grid-template-columns: 1fr; }
+  }
+  @media (max-width: 860px) {
+    .app { display: block; }
+    .sidebar { position: static; width: auto; height: auto; flex-direction: row;
+               align-items: center; gap: 10px; padding: 10px 14px; overflow-x: auto; }
+    .brand { padding: 0; flex: 0 0 auto; }
+    .brand-text span, .sidebar-foot { display: none; }
+    .sidebar nav { flex-direction: row; gap: 2px; overflow-x: auto; }
+    .sidebar nav button { width: auto; white-space: nowrap; padding: 8px 11px; }
+    .sidebar nav button.active::before { display: none; }
+    .sidebar nav button .ico { display: none; }
+    .topbar { padding: 12px 16px; }
+    .page-head p { display: none; }
+    main { padding: 16px 14px 40px; }
+    .cards { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+    .card { padding: 15px; }
+    .kpi-value { font-size: 22px; }
+  }
+</style>
+</head>
+<body>
+<div class="app">
+  <aside class="sidebar">
+    <div class="brand">
+      <div class="brand-mark"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M13 2 4.5 13.5H11l-1 8.5 8.5-11.5H12l1-8.5Z"/></svg></div>
+      <div class="brand-text"><strong>Energy EMS</strong><span>能耗管理系统</span></div>
+    </div>
+    <nav id="tabs">
+      <button type="button" data-tab="login"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="4" y="10" width="16" height="10" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg><span data-i18n="tab_login">登录</span></button>
+      <button type="button" data-tab="dashboard"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="3" width="7" height="9" rx="1.5"/><rect x="14" y="3" width="7" height="5" rx="1.5"/><rect x="14" y="12" width="7" height="9" rx="1.5"/><rect x="3" y="16" width="7" height="5" rx="1.5"/></svg><span data-i18n="tab_dashboard">看板</span></button>
+      <button type="button" data-tab="config"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/></svg><span data-i18n="tab_config">配置</span></button>
+      <button type="button" data-tab="report"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg><span data-i18n="tab_report">报表</span></button>
+      <button type="button" data-tab="manual"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 20h4L19 9a2.1 2.1 0 0 0-3-3L5 17v3Z"/><path d="M14 8l2 2"/></svg><span data-i18n="tab_manual">手动录入</span></button>
+      <button type="button" data-tab="events"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 12h4l2-6 4 12 2-6h6"/></svg><span data-i18n="tab_events">事件日志</span></button>
+    </nav>
+    <div class="sidebar-foot">
+      <div class="mode-row"><span class="status-dot"></span><span id="modeBadge" class="badge">simulate</span></div>
+      <div class="ver" id="appVer">v0.1.8 · MIT</div>
+    </div>
+  </aside>
+  <div class="shell">
+    <header class="topbar">
+      <div class="page-head"><h1 id="pageTitle">看板</h1><p>Energy Management System</p></div>
+      <div class="header-actions">
+        <button id="langBtn" class="ghost small" type="button">EN</button>
+        <button id="logoutBtn" class="ghost small" type="button" data-i18n="logout_btn">退出登录</button>
+      </div>
+    </header>
+<main>
+  <!-- 登录 -->
+  <section class="tab" id="tab-login">
+    <div class="login">
+      <div class="login-card" id="loginCard">
+        <div class="login-mark"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M13 2 4.5 13.5H11l-1 8.5 8.5-11.5H12l1-8.5Z"/></svg></div>
+        <h2 data-i18n="login_title">登录</h2>
+        <p class="login-sub">ENERGY MANAGEMENT SYSTEM</p>
+        <label class="field"><span data-i18n="password">密码</span>
+          <input id="password" type="password" autocomplete="current-password"></label>
+        <button id="loginBtn" class="primary block" type="button" data-i18n="login_btn">登录</button>
+        <p class="muted center" id="loginModeHint"></p>
+      </div>
+      <div class="login-card" id="pwChangeCard" hidden>
+        <div class="login-mark"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="4" y="10" width="16" height="10" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg></div>
+        <h2 data-i18n="pw_change_title">修改密码</h2>
+        <p class="login-sub">FIRST SIGN-IN SECURITY</p>
+        <p class="muted" data-i18n="pw_rule">默认密码仅用于首次登录，请设置至少 8 位新密码。</p>
+        <label class="field"><span data-i18n="pw_old">原密码</span><input id="pwOld" type="password" autocomplete="current-password"></label>
+        <label class="field"><span data-i18n="pw_new">新密码</span><input id="pwNew" type="password" autocomplete="new-password"></label>
+        <label class="field"><span data-i18n="pw_confirm">确认新密码</span><input id="pwConfirm" type="password" autocomplete="new-password"></label>
+        <button id="pwSubmit" class="primary block" type="button" data-i18n="pw_submit">设置新密码</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- 看板 -->
+  <section class="tab" id="tab-dashboard">
+    <div class="card">
+      <div class="flexbetween"><h2 data-i18n="dash_overview">实时概览</h2>
+        <div class="row" style="margin:0">
+          <label><span data-i18n="node_filter">节点</span><select id="dashNode"></select></label>
+          <label><span data-i18n="purpose_filter">用途</span><select id="dashPurpose"></select></label>
+          <button id="dashRefresh" class="ghost small" type="button" data-i18n="refresh">刷新</button>
+        </div>
+      </div>
+      <div class="grid cards">
+        <div class="kpi">
+          <div class="kpi-head"><span class="kpi-label" data-i18n="kpi_points">最新点位</span>
+            <span class="kpi-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="3"/><path d="M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.1 2.1M16.3 16.3l2.1 2.1M18.4 5.6l-2.1 2.1M7.7 16.3l-2.1 2.1"/></svg></span></div>
+          <div class="kpi-value" id="kpiPoints">0</div><div class="kpi-foot">ONLINE POINTS</div>
+        </div>
+        <div class="kpi">
+          <div class="kpi-head"><span class="kpi-label" data-i18n="kpi_energy">今日电量(kWh)</span>
+            <span class="kpi-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M13 2 4.5 13.5H11l-1 8.5 8.5-11.5H12l1-8.5Z"/></svg></span></div>
+          <div class="kpi-value" id="kpiEnergy">0.00</div><div class="kpi-foot">ENERGY · kWh</div>
+        </div>
+        <div class="kpi">
+          <div class="kpi-head"><span class="kpi-label" data-i18n="kpi_cost">今日电费(元)</span>
+            <span class="kpi-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 19V5M4 19h16"/><path d="M8 15v-4M12 15V8M16 15v-6"/></svg></span>
+          </div>
+          <div class="kpi-value" id="kpiCost">0.00</div><div class="kpi-foot">COST · CNY</div>
+        </div>
+        <div class="kpi">
+          <div class="kpi-head"><span class="kpi-label" data-i18n="kpi_update">最新时间</span>
+            <span class="kpi-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg></span></div>
+          <div class="kpi-value small" id="kpiUpdate">-</div><div class="kpi-foot">LAST UPDATE</div>
+        </div>
+      </div>
+    </div>
+    <div class="card">
+      <div class="card-head"><h3 data-i18n="link_title">设备链路</h3><span class="chip" id="linkSummary">—</span></div>
+      <div id="linkList" class="link-list"></div>
+      <div class="hint" id="linkHint" hidden></div>
+    </div>
+    <div class="grid charts">
+      <div class="card">
+        <div class="card-head"><h3 data-i18n="trend_hour">小时电量趋势</h3><span class="chip">kWh · 48H</span></div>
+        <svg id="lineChart" viewBox="0 0 620 260"></svg>
+      </div>
+      <div class="card">
+        <div class="card-head"><h3 data-i18n="trend_purpose">按用途日汇总</h3><span class="chip">kWh · BY PURPOSE</span></div>
+        <svg id="barChart" viewBox="0 0 620 260"></svg>
+      </div>
+    </div>
+    <div class="card">
+      <div class="card-head"><h3 data-i18n="latest_table">最新读数</h3><span class="muted">TOP 100</span></div>
+      <div class="tablewrap tall"><table id="latestTable"></table></div>
+    </div>
+  </section>
+
+  <!-- 配置 -->
+  <section class="tab" id="tab-config">
+    <div class="card">
+      <div class="flexbetween"><h2 data-i18n="config_title">配置管理</h2>
+        <div class="row" style="margin:0">
+          <label><span data-i18n="resource">资源</span><select id="cfgResource"></select></label>
+          <button id="cfgRefresh" class="ghost small" type="button" data-i18n="refresh">刷新</button>
+        </div>
+      </div>
+      <div class="formgrid" id="cfgForm"></div>
+      <div class="row" style="margin-top:12px">
+        <button id="cfgSave" class="primary" type="button" data-i18n="save">保存</button>
+        <button id="cfgNew" class="ghost" type="button" data-i18n="reset">重置</button>
+      </div>
+    </div>
+    <div class="card"><div class="tablewrap"><table id="cfgTable"></table></div></div>
+    <div class="card">
+      <h3 data-i18n="trial_title">点位试读</h3>
+      <div class="row"><label><span data-i18n="point">点位</span><select id="trialPoint"></select></label>
+        <button id="trialBtn" class="primary" type="button" data-i18n="trial_read">试读</button></div>
+      <pre id="trialResult" class="muted">-</pre>
+    </div>
+    <div class="card">
+      <h3 data-i18n="mode_switch">数据模式切换</h3>
+      <div class="row"><label><span>data_mode</span><select id="modeSelect">
+        <option value="simulate">simulate</option><option value="live">live</option></select></label>
+        <button id="modeSwitchBtn" class="primary" type="button" data-i18n="switch">切换</button></div>
+      <div class="hint" data-i18n="restart_hint">切换后需重启服务生效：simulate 使用内置模拟器，live 由 Modbus 采集器接管，二者互斥。</div>
+    </div>
+    <div class="card">
+      <h3 data-i18n="pw_change_title">修改密码</h3>
+      <p class="muted" data-i18n="pw_rule">默认密码仅用于首次登录，请设置至少 8 位新密码。</p>
+      <div class="formgrid" style="margin-top:12px">
+        <label><span data-i18n="pw_old">原密码</span><input id="cpOld" type="password" autocomplete="current-password"></label>
+        <label><span data-i18n="pw_new">新密码</span><input id="cpNew" type="password" autocomplete="new-password"></label>
+        <label><span data-i18n="pw_confirm">确认新密码</span><input id="cpConfirm" type="password" autocomplete="new-password"></label>
+      </div>
+      <div class="row" style="margin-top:12px"><button id="cpSubmit" class="primary" type="button" data-i18n="pw_submit">设置新密码</button></div>
+    </div>
+  </section>
+
+  <!-- 报表 -->
+  <section class="tab" id="tab-report">
+    <div class="card">
+      <div class="flexbetween"><h2 data-i18n="report_title">能耗报表</h2>
+        <div class="row" style="margin:0">
+          <label><span data-i18n="kind">类型</span><select id="repKind">
+            <option value="daily" data-i18n="kind_daily">日</option>
+            <option value="weekly" data-i18n="kind_weekly">周</option>
+            <option value="monthly" data-i18n="kind_monthly">月</option></select></label>
+          <label><span data-i18n="from">起</span><input id="repFrom" type="date"></label>
+          <label><span data-i18n="to">止</span><input id="repTo" type="date"></label>
+          <label><span data-i18n="node_filter">节点</span><select id="repNode"></select></label>
+          <label><span data-i18n="purpose_filter">用途</span><select id="repPurpose"></select></label>
+          <button id="repLoad" class="ghost" type="button" data-i18n="preview">预览</button>
+          <button id="repXlsx" class="ghost" type="button" data-i18n="export_xlsx">导出 Excel</button>
+          <button id="repPdf" class="primary" type="button" data-i18n="export_pdf">导出 PDF</button>
+        </div>
+      </div>
+      <div id="repPreview" class="report-preview"></div>
+      <p class="muted" id="repHint" data-i18n="rep_coverage_hint" style="margin:10px 0 0;font-size:12px"></p>
+    </div>
+  </section>
+
+  <!-- 手动录入 -->
+  <section class="tab" id="tab-manual">
+    <div class="card">
+      <h2 data-i18n="manual_title">手动录入</h2>
+      <div class="formgrid">
+        <label><span data-i18n="point">点位</span><select id="manPoint"></select></label>
+        <label><span data-i18n="ts">时间</span><input id="manTs" type="datetime-local"></label>
+        <label><span data-i18n="value">数值</span><input id="manValue" type="number" step="any"></label>
+        <label><span data-i18n="operator">录入人</span><input id="manOperator" type="text"></label>
+        <label style="grid-column:1/-1"><span data-i18n="remark">备注</span><input id="manRemark" type="text"></label>
+      </div>
+      <div class="row" style="margin-top:12px"><button id="manSubmit" class="primary" type="button" data-i18n="submit">提交</button></div>
+    </div>
+    <div class="card"><h3 data-i18n="recent">最近录入</h3><div class="tablewrap"><table id="manTable"></table></div></div>
+  </section>
+
+  <!-- 事件日志 -->
+  <section class="tab" id="tab-events">
+    <div class="card">
+      <div class="flexbetween"><h2 data-i18n="events_title">事件日志</h2>
+        <div class="row" style="margin:0">
+          <label><span data-i18n="level">级别</span><select id="evLevel">
+            <option value="">ALL</option><option value="info">info</option>
+            <option value="warn">warn</option><option value="error">error</option></select></label>
+          <label><span data-i18n="source">来源</span><select id="evSource">
+            <option value="">ALL</option><option value="api">api</option>
+            <option value="collector">collector</option><option value="user">user</option></select></label>
+          <label><span data-i18n="limit">条数</span><input id="evLimit" type="number" value="100" min="1" max="500"></label>
+          <button id="evRefresh" class="ghost" type="button" data-i18n="refresh">刷新</button>
+        </div>
+      </div>
+      <div class="tablewrap"><table id="evTable"></table></div>
+    </div>
+  </section>
+</main>
+  </div>
+</div>
+<div id="toast" class="toast"></div>
+<script>
+"use strict";
+/* ===== i18n：右上角 CN/EN 覆盖全部文案 ===== */
+const I18N = {
+  zh: {
+    app_title: "能耗管理系统", logout_btn: "退出登录", tab_login: "登录", tab_dashboard: "看板",
+    tab_config: "配置", tab_report: "报表", tab_manual: "手动录入", tab_events: "事件日志",
+    login_title: "登录", password: "密码", login_btn: "登录", login_fail: "登录失败",
+    dash_overview: "实时概览", refresh: "刷新", node_filter: "节点", purpose_filter: "用途",
+    kpi_points: "最新点位", kpi_energy: "今日电量(kWh)", kpi_cost: "今日电费(元)", kpi_update: "最新时间",
+    trend_hour: "小时电量趋势", trend_purpose: "按用途日汇总", latest_table: "最新读数",
+    rep_period: "期间", rep_meter: "计量表", rep_purpose_col: "用途", rep_node: "节点",
+    rep_energy: "电量(kWh)", rep_cost: "电费(元)", rep_final: "已结算",
+    yes: "是", no: "否",
+    config_title: "配置管理", resource: "资源", save: "保存", reset: "重置", edit: "编辑", delete: "删除",
+    trial_title: "点位试读", trial_read: "试读", point: "点位", mode_switch: "数据模式切换", switch: "切换",
+    restart_hint: "切换后需重启服务生效：simulate 使用内置模拟器，live 由 Modbus 采集器接管，二者互斥。",
+    report_title: "能耗报表", kind: "类型", kind_daily: "日", kind_weekly: "周", kind_monthly: "月",
+    from: "起", to: "止", preview: "预览", export_xlsx: "导出 Excel", export_pdf: "导出 PDF",
+    manual_title: "手动录入", ts: "时间", value: "数值", operator: "录入人", remark: "备注",
+    submit: "提交", recent: "最近录入", events_title: "事件日志", level: "级别", source: "来源",
+    limit: "条数", no_data: "暂无数据 / No data", saved: "保存成功", failed: "操作失败",
+    confirm_delete: "确认删除该记录？", overwritten: "已覆盖同时间点原记录", trial_fail: "试读失败",
+    need_login: "请先登录", session_expired: "登录已过期，请重新登录", welcome: "当前数据模式",
+    select_point: "请先选择点位", value_required: "请填写数值",
+    accumulating: "数据积累中，至少需要 3 个小时点",
+    pw_change_title: "修改密码", pw_old: "原密码", pw_new: "新密码", pw_confirm: "确认新密码",
+    pw_submit: "设置新密码", pw_rule: "默认密码仅用于首次登录，请设置至少 8 位新密码。",
+    pw_mismatch: "两次输入的新密码不一致", pw_changed: "密码已修改，请重新登录",
+    link_title: "设备链路", link_online: "在线", link_offline: "断线", link_never: "从未连通",
+    link_disabled: "已停用", link_manual: "人工录入", link_demo: "演示数据", link_empty: "暂无设备",
+    link_all_ok: "全部在线", link_offline_n: "断线", link_never_n: "未连通",
+    link_hint: "断线按缺数据计，不算停机豁免：该时段会拖住日结定稿，而不是被当成停产放行。",
+    q_ok: "正常", q_timeout: "超时", q_bad: "异常", q_manual: "人工",
+    rep_covered: "覆盖小时", rep_shutdown: "停机小时",
+    rep_coverage_hint: "覆盖小时=当日有数据的小时数（满值 24）；停机小时=功率低于停机阈值的时段，不计入完整度分母。周/月汇总没有小时概念，导出 Excel 可看每日明细。"
+  },
+  en: {
+    app_title: "Energy EMS", logout_btn: "Logout", tab_login: "Login", tab_dashboard: "Dashboard",
+    tab_config: "Config", tab_report: "Reports", tab_manual: "Manual Entry", tab_events: "Event Log",
+    login_title: "Login", password: "Password", login_btn: "Sign in", login_fail: "Login failed",
+    dash_overview: "Live Overview", refresh: "Refresh", node_filter: "Node", purpose_filter: "Purpose",
+    kpi_points: "Latest Points", kpi_energy: "Energy Today (kWh)", kpi_cost: "Cost Today (CNY)", kpi_update: "Last Update",
+    trend_hour: "Hourly Energy Trend", trend_purpose: "Daily Energy by Purpose", latest_table: "Latest Readings",
+    rep_period: "Period", rep_meter: "Meter", rep_purpose_col: "Purpose", rep_node: "Node",
+    rep_energy: "Energy (kWh)", rep_cost: "Cost (CNY)", rep_final: "Settled",
+    yes: "Yes", no: "No",
+    config_title: "Configuration", resource: "Resource", save: "Save", reset: "Reset", edit: "Edit", delete: "Delete",
+    trial_title: "Point Probe", trial_read: "Probe", point: "Point", mode_switch: "Data Mode Switch", switch: "Switch",
+    restart_hint: "Restart is required: simulate uses the built-in simulator, live uses Modbus collectors (mutually exclusive).",
+    report_title: "Energy Reports", kind: "Kind", kind_daily: "Daily", kind_weekly: "Weekly", kind_monthly: "Monthly",
+    from: "From", to: "To", preview: "Preview", export_xlsx: "Export Excel", export_pdf: "Export PDF",
+    manual_title: "Manual Entry", ts: "Timestamp", value: "Value", operator: "Operator", remark: "Remark",
+    submit: "Submit", recent: "Recent Entries", events_title: "Event Log", level: "Level", source: "Source",
+    limit: "Limit", no_data: "No data", saved: "Saved", failed: "Operation failed",
+    confirm_delete: "Delete this record?", overwritten: "Existing record at same timestamp was overwritten",
+    trial_fail: "Probe failed", need_login: "Please sign in first",
+    select_point: "Select a point first", value_required: "value is required",
+    session_expired: "Session expired. Please sign in again.", welcome: "Current data mode",
+    accumulating: "Accumulating — at least 3 hourly points needed",
+    pw_change_title: "Change Password", pw_old: "Current password", pw_new: "New password",
+    pw_confirm: "Confirm new password", pw_submit: "Set new password",
+    pw_rule: "The default password is for first sign-in only. Use at least 8 characters.",
+    pw_mismatch: "The two new passwords do not match", pw_changed: "Password changed. Please sign in again.",
+    link_title: "Device Links", link_online: "Online", link_offline: "Offline", link_never: "Never connected",
+    link_disabled: "Disabled", link_manual: "Manual entry", link_demo: "Demo data", link_empty: "No devices",
+    link_all_ok: "All online", link_offline_n: "Offline", link_never_n: "Never connected",
+    link_hint: "Offline hours count as missing data, not as shutdown: they hold the daily settlement back instead of being exempted.",
+    q_ok: "OK", q_timeout: "Timeout", q_bad: "Invalid", q_manual: "Manual",
+    rep_covered: "Covered hrs", rep_shutdown: "Shutdown hrs",
+    rep_coverage_hint: "Covered hrs = hours with data that day (max 24). Shutdown hrs = periods below the shutdown threshold, excluded from the completeness denominator. Weekly/monthly buckets have no hourly notion — export Excel for per-day detail."
+  }
+};
+const state = { lang: "zh", authed: false, mode: "simulate", mustChangePassword: false,
+                editing: {}, latest: [], daily: [], hourly: [], todayStart: 0,
+                dayBoundaryUtcHour: 0 };
+const $ = (id) => document.getElementById(id);
+const t = (key) => (I18N[state.lang] && I18N[state.lang][key]) || key;
+const ALL = "\u5168\u90e8 / ALL";
+
+function toast(message, isError) {
+  const box = $("toast");
+  box.textContent = String(message);
+  box.className = "toast" + (isError ? " error" : "");
+  box.style.display = "block";
+  window.setTimeout(() => { box.style.display = "none"; }, 3200);
+}
+async function api(path, options) {
+  const init = Object.assign({ credentials: "same-origin" }, options || {});
+  if (init.body && typeof init.body !== "string") {
+    init.headers = Object.assign({ "Content-Type": "application/json" }, init.headers || {});
+    init.body = JSON.stringify(init.body);
+  }
+  const response = await fetch(path, init);
+  let payload = {};
+  try { payload = await response.json(); } catch (e) { payload = { ok: false, error: response.statusText }; }
+  if (!response.ok || !payload.ok) {
+    const error = new Error(payload.error || ("HTTP " + response.status));
+    error.status = response.status;
+    if (response.status === 401 && state.authed) {
+      // 会话过期：统一回到登录页，不再只是弹个提示让人继续点
+      state.authed = false;
+      state.mustChangePassword = false;
+      $("logoutBtn").style.display = "none";
+      $("loginCard").hidden = false;
+      $("pwChangeCard").hidden = true;
+      switchTab("login");
+      toast(t("session_expired"), true);
+    }
+    throw error;
+  }
+  return payload.data;
+}
+function pad2(value) { return String(value).padStart(2, "0"); }
+function fmtHourLabel(ts) {
+  // 用本地字段，不要 toISOString()（那是 UTC）
+  const moment = new Date(Number(ts) * 1000);
+  return pad2(moment.getMonth() + 1) + "-" + pad2(moment.getDate()) + " " +
+    pad2(moment.getHours()) + ":00";
+}
+function dayStart(dateText) {
+  // 日切点可配（EMS_DAY_START_HOUR / EMS_TZ_OFFSET_HOURS → 后端 day_boundary_utc_hour）。
+  // 写死 "T00:00:00Z" 只在默认 08:00 本地口径下正确；改了日切点，前端筛选窗
+  // 就整体平移，报表会少算/多算一截首尾小时。
+  if (!dateText) return "";
+  const boundary = Number(state.dayBoundaryUtcHour) || 0;
+  return String(Math.floor(Date.parse(dateText + "T00:00:00Z") / 1000) + boundary * 3600);
+}
+function fmtTime(ts) {
+  if (!ts) return "-";
+  return new Date(Number(ts) * 1000).toLocaleString();
+}
+function fmtValue(value) {
+  if (value === null || value === undefined || value === "") return "";
+  const num = Number(value);
+  if (!Number.isFinite(num)) return String(value);
+  return num.toLocaleString("en-US", { maximumFractionDigits: 2 });
+}
+/* 后端电量存毫度、电费存分；看板统一显示 kWh 与 元，避免现场自己除一百万 */
+function fmtKwh(energyMilli) {
+  const value = (Number(energyMilli) || 0) / 1000000;
+  return value.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+}
+function fmtYuan(costCent) {
+  const value = (Number(costCent) || 0) / 100;
+  return value.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+}
+function htmlTable(target, rows, columns) {
+  const head = "<table><thead><tr>" + columns.map((col) => "<th>" + esc(col) + "</th>").join("") + "</tr></thead><tbody>";
+  const body = rows.length
+    ? rows.map((row) => "<tr>" + columns.map((col) => "<td>" + esc(row[col]) + "</td>").join("") + "</tr>").join("")
+    : '<tr><td colspan="' + columns.length + '">' + esc(t("no_data")) + "</td></tr>";
+  target.innerHTML = head + body + "</tbody></table>";
+}
+function esc(value) {
+  return String(value == null ? "" : value).replace(/[&<>"']/g, (c) => (
+    {"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"}[c]
+  ));
+}
+
+/* ===== i18n 应用与页签切换 ===== */
+function applyI18n() {
+  document.documentElement.lang = state.lang === "zh" ? "zh-CN" : "en";
+  document.title = t("app_title");
+  document.querySelectorAll("[data-i18n]").forEach((node) => { node.textContent = t(node.dataset.i18n); });
+  document.querySelectorAll("[data-i18n-ph]").forEach((node) => { node.placeholder = t(node.dataset.i18nPh); });
+  $("langBtn").textContent = state.lang === "zh" ? "EN" : "CN";
+  renderModeBadge();
+}
+function renderModeBadge() {
+  const badge = $("modeBadge");
+  badge.textContent = state.mode;
+  badge.className = "badge" + (state.mode === "live" ? " live" : "");
+  $("loginModeHint").textContent = t("welcome") + ": " + state.mode;
+}
+function switchTab(name) {
+  document.querySelectorAll(".tab").forEach((node) => node.classList.remove("active"));
+  document.querySelectorAll("nav button").forEach((node) => node.classList.toggle("active", node.dataset.tab === name));
+  const activeButton = document.querySelector("nav button.active");
+  const activeKey = activeButton && activeButton.querySelector("[data-i18n]");
+  if (activeKey && $("pageTitle")) $("pageTitle").textContent = t(activeKey.dataset.i18n);
+  const section = $("tab-" + name);
+  if (section) section.classList.add("active");
+  if (name === "dashboard") loadDashboard();
+  if (name === "config") loadConfig();
+  if (name === "report") loadReport();
+  if (name === "manual") loadManualPage();
+  if (name === "events") loadEvents();
+}
+
+/* ===== SVG 自绘图表 ===== */
+function svgLine(target, points, label) {
+  const width = 620, height = 260, pad = 42;
+  if (points.length < 3) {
+    target.innerHTML = '<text x="310" y="122" text-anchor="middle" fill="var(--muted)" font-size="12">' +
+      esc(t("accumulating")) + "</text>" +
+      '<text x="310" y="146" text-anchor="middle" fill="var(--muted)" font-size="10">' +
+      esc(points.length ? points.length + " / 3" : "0 / 3") + "</text>";
+    return;
+  }
+  const values = points.map((p) => Number(p.value) || 0);
+  const max = Math.max.apply(null, values), min = Math.min.apply(null, values);
+  const span = max - min || 1;
+  const stepX = (width - 2 * pad) / Math.max(1, values.length - 1);
+  const coords = values.map((v, i) => [pad + i * stepX, height - pad - ((v - min) / span) * (height - 2 * pad)]);
+  let svg = '<rect width="100%" height="100%" fill="var(--surface)"/>';
+  for (let grid = 1; grid <= 3; grid += 1) {
+    const gridY = height - pad - ((height - 2 * pad) * grid) / 4;
+    svg += '<line x1="' + pad + '" y1="' + gridY.toFixed(1) + '" x2="' + (width - pad) + '" y2="' + gridY.toFixed(1) +
+           '" stroke="var(--line)" stroke-dasharray="3 5"/>';
+  }
+  svg += '<line x1="' + pad + '" y1="' + (height - pad) + '" x2="' + (width - pad) + '" y2="' + (height - pad) + '" stroke="var(--line-strong)"/>';
+  svg += '<text x="6" y="20" fill="var(--muted)" font-size="11">' + esc(max.toFixed(0)) + "</text>";
+  svg += '<text x="6" y="' + (height - pad) + '" fill="var(--muted)" font-size="11">' + esc(min.toFixed(0)) + "</text>";
+  const linePoints = coords.map((c) => c[0].toFixed(1) + "," + c[1].toFixed(1)).join(" ");
+  svg += '<defs><linearGradient id="areaFill" x1="0" y1="0" x2="0" y2="1">' +
+         '<stop offset="0" stop-color="var(--brand)" stop-opacity="0.20"/>' +
+         '<stop offset="1" stop-color="var(--brand)" stop-opacity="0"/></linearGradient></defs>';
+  svg += '<polygon fill="url(#areaFill)" points="' + linePoints + " " +
+         coords[coords.length - 1][0].toFixed(1) + "," + (height - pad) + " " +
+         coords[0][0].toFixed(1) + "," + (height - pad) + '"/>';
+  svg += '<polyline fill="none" stroke="var(--brand)" stroke-width="2" stroke-linejoin="round" points="' + linePoints + '"/>';
+  coords.forEach((c, i) => {
+    svg += '<circle cx="' + c[0].toFixed(1) + '" cy="' + c[1].toFixed(1) + '" r="2.5" fill="var(--brand)"><title>' + esc(points[i].label) + ": " + esc(points[i].value) + "</title></circle>";
+    if (i === 0 || i === coords.length - 1 || i % Math.ceil(coords.length / 5) === 0) {
+      svg += '<text x="' + c[0].toFixed(1) + '" y="' + (height - pad + 16) + '" text-anchor="middle" fill="var(--muted)" font-size="10">' + esc(points[i].label) + "</text>";
+    }
+  });
+  svg += '<text x="' + (width - pad) + '" y="20" text-anchor="end" fill="var(--muted)" font-size="11">' + esc(label) + "</text>";
+  target.innerHTML = svg;
+}
+function svgBars(target, items) {
+  const width = 620, height = 260, pad = 42;
+  if (!items.length) { target.innerHTML = '<text x="310" y="130" text-anchor="middle" fill="var(--muted)">' + esc(t("no_data")) + "</text>"; return; }
+  const max = Math.max.apply(null, items.map((item) => item.value)) || 1;
+  const slot = (width - 2 * pad) / items.length;
+  let svg = '<rect width="100%" height="100%" fill="var(--surface)"/>';
+  svg += '<line x1="' + pad + '" y1="' + (height - pad) + '" x2="' + (width - pad) + '" y2="' + (height - pad) + '" stroke="var(--line)"/>';
+  items.forEach((item, i) => {
+    const barHeight = (item.value / max) * (height - 2 * pad);
+    const x = pad + i * slot + slot * 0.2;
+    svg += '<rect x="' + x.toFixed(1) + '" y="' + (height - pad - barHeight).toFixed(1) + '" width="' + (slot * 0.6).toFixed(1) + '" height="' + barHeight.toFixed(1) + '" rx="4" fill="var(--brand)"><title>' + esc(item.label) + ": " + esc(item.value) + "</title></rect>";
+    if (item.value > 0) {
+      svg += '<text x="' + (x + slot * 0.3).toFixed(1) + '" y="' + (height - pad - barHeight - 7).toFixed(1) +
+             '" text-anchor="middle" fill="var(--ink-2)" font-size="10">' + esc(item.value.toFixed(1)) + "</text>";
+    }
+    svg += '<text x="' + (x + slot * 0.3).toFixed(1) + '" y="' + (height - pad + 16) + '" text-anchor="middle" fill="var(--muted)" font-size="10">' + esc(item.label) + "</text>";
+  });
+  target.innerHTML = svg;
+}
+function svgTable(target, rows, columns) {
+  const width = 900, rowH = 26, colW = width / columns.length;
+  const height = 34 + (rows.length + 1) * rowH;
+  target.setAttribute("viewBox", "0 0 " + width + " " + Math.max(120, height));
+  let svg = '<rect width="100%" height="100%" fill="var(--surface)"/>';
+  columns.forEach((col, i) => {
+    svg += '<rect x="' + (i * colW) + '" y="4" width="' + colW + '" height="' + rowH + '" fill="var(--brand)"/>';
+    svg += '<text x="' + (i * colW + 8) + '" y="21" fill="var(--surface)" font-size="11">' + esc(col) + "</text>";
+  });
+  if (!rows.length) {
+    svg += '<text x="450" y="90" text-anchor="middle" fill="var(--muted)">' + esc(t("no_data")) + "</text>";
+  } else {
+    rows.forEach((row, r) => {
+      const y = 4 + (r + 1) * rowH;
+      if (r % 2) svg += '<rect x="0" y="' + y + '" width="' + width + '" height="' + rowH + '" fill="var(--surface-2)"/>';
+      columns.forEach((col, c) => {
+        svg += '<text x="' + (c * colW + 8) + '" y="' + (y + 17) + '" fill="var(--ink)" font-size="11">' + esc(row[col]) + "</text>";
+      });
+    });
+  }
+  target.innerHTML = svg;
+}
+
+/* ===== 通用下拉框 ===== */
+async function fillSelect(select, loader, includeAll, valueKey, textKey) {
+  const items = await loader();
+  select.innerHTML = "";
+  if (includeAll) {
+    const option = document.createElement("option");
+    option.value = ""; option.textContent = ALL;
+    select.appendChild(option);
+  }
+  items.forEach((item) => {
+    const option = document.createElement("option");
+    option.value = String(item[valueKey]); option.textContent = String(item[textKey]);
+    select.appendChild(option);
+  });
+}
+const nodesLoader = async () => (await api("/api/config/node")) || [];
+const purposesLoader = async () => ["total", "production", "hvac", "lighting", "other"].map((p) => ({ id: p, name: p }));
+
+/* ===== 登录 / 看板 ===== */
+async function loadSession() {
+  try {
+    const session = await api("/api/session");
+    state.authed = !!session.authenticated;
+    state.mustChangePassword = !!session.must_change_password;
+  } catch (e) { state.authed = false; }
+  try {
+    const mode = await api("/api/mode");
+    state.mode = mode.data_mode || "simulate";
+    // 日切点由后端给（默认本地 08:00 且可配），前端不要自己按 00:00 算
+    state.todayStart = Number(mode.today_start) || 0;
+    state.dayBoundaryUtcHour = Number(mode.day_boundary_utc_hour) || 0;
+    $("modeSelect").value = state.mode;
+  } catch (e) { state.mode = "simulate"; state.todayStart = 0; }
+  renderModeBadge();
+  $("logoutBtn").style.display = state.authed ? "" : "none";
+  if (state.authed && state.mustChangePassword) {
+    switchTab("login");
+    showPasswordChange();
+    return;
+  }
+  $("loginCard").hidden = false;
+  $("pwChangeCard").hidden = true;
+  switchTab(state.authed ? "dashboard" : "login");
+}
+async function loadFilters() {
+  await fillSelect($("dashNode"), nodesLoader, true, "id", "name");
+  await fillSelect($("repNode"), nodesLoader, true, "id", "name");
+  await fillSelect($("dashPurpose"), purposesLoader, true, "id", "name");
+  await fillSelect($("repPurpose"), purposesLoader, true, "id", "name");
+}
+function showPasswordChange() {
+  $("loginCard").hidden = true;
+  $("pwChangeCard").hidden = false;
+  ["pwOld", "pwNew", "pwConfirm"].forEach((id) => { $(id).value = ""; });
+  $("pwOld").focus();
+}
+async function submitPasswordChange() {
+  if ($("pwNew").value !== $("pwConfirm").value) { toast(t("pw_mismatch"), true); return; }
+  try {
+    await api("/api/password", { method: "POST", body: {
+      old_password: $("pwOld").value, new_password: $("pwNew").value,
+    }});
+    state.authed = false; state.mustChangePassword = false;
+    $("loginCard").hidden = false; $("pwChangeCard").hidden = true;
+    toast(t("pw_changed"));
+    switchTab("login");
+  } catch (e) { toast(e.message, true); }
+}
+async function submitConfigPassword() {
+  if ($("cpNew").value !== $("cpConfirm").value) { toast(t("pw_mismatch"), true); return; }
+  try {
+    await api("/api/password", { method: "POST", body: {
+      old_password: $("cpOld").value, new_password: $("cpNew").value,
+    }});
+    state.authed = false; state.mustChangePassword = false;
+    ["cpOld", "cpNew", "cpConfirm"].forEach((id) => { $(id).value = ""; });
+    $("loginCard").hidden = false; $("pwChangeCard").hidden = true;
+    toast(t("pw_changed"));
+    switchTab("login");
+  } catch (e) { toast(e.message, true); }
+}
+async function doLogin() {
+  try {
+    await api("/api/login", { method: "POST", body: { password: $("password").value } });
+    // 顺序不能反：默认密码状态下后端对 /api/config/* 一律 403，
+    // 先 loadFilters() 会让整段抛错、loadSession() 永不执行，用户被卡在登录页
+    // 只能看到「登录失败: 请先修改默认密码」，必须手动刷新才看得到改密卡片。
+    await loadSession();
+    if (state.authed && !state.mustChangePassword) {
+      await loadFilters();
+      toast(t("welcome") + ": " + state.mode);
+    }
+  } catch (e) { toast(t("login_fail") + ": " + e.message, true); }
+}
+async function loadDashboard() {
+  if (!state.authed) { switchTab("login"); return; }
+  try {
+    const node = $("dashNode").value, purpose = $("dashPurpose").value;
+    const now = Math.floor(Date.now() / 1000);
+    // 「今日」按后端日切点算；趋势看最近 48 小时。前端显式传时间窗，
+    // 否则接口会退回自己的默认窗（3/90 天），KPI 就变成"全部历史求和"。
+    const today = state.todayStart || (now - 86400);
+    const query = (base, from, to) => base + "?from=" + from + "&to=" + to +
+      (node ? "&node_id=" + node : "") + (purpose ? "&purpose=" + purpose : "");
+    const [latest, hourly, daily] = await Promise.all([
+      api("/api/latest"),
+      api(query("/api/hourly", today - 86400, now)),
+      api(query("/api/daily", today, now)),
+    ]);
+    state.latest = latest || []; state.hourly = hourly || []; state.daily = daily || [];
+    const fmt = (value) => Number(value || 0).toLocaleString("en-US");
+    $("kpiPoints").textContent = fmt(state.latest.length);
+    $("kpiEnergy").textContent = fmtKwh(state.daily.reduce((sum, row) => sum + (Number(row.energy_wh) || 0), 0));
+    $("kpiCost").textContent = fmtYuan(state.daily.reduce((sum, row) => sum + (Number(row.cost_cent) || 0), 0));
+    $("kpiUpdate").textContent = fmtTime(state.latest.length ? state.latest[0].ts : 0);
+    const hourlyMap = new Map();
+    state.hourly.forEach((row) => {
+      const key = Number(row.hour_start);
+      hourlyMap.set(key, (hourlyMap.get(key) || 0) + (Number(row.energy_wh) || 0));
+    });
+    const series = Array.from(hourlyMap.entries()).sort((a, b) => a[0] - b[0]).map(([ts, wh]) => ({
+      // 必须用本地字段格式化：toISOString() 输出的是 UTC，UTC+8 现场会整体早 8 小时，
+      // 和同一行的 fmtTime()/日报日期对不上，看着像「数据串到昨天去了」。
+      label: fmtHourLabel(ts),
+      value: wh / 1000000,
+    }));
+    svgLine($("lineChart"), series, "kWh");
+    const byPurpose = {};
+    state.daily.forEach((row) => {
+      byPurpose[row.purpose || "other"] = (byPurpose[row.purpose || "other"] || 0) + (Number(row.energy_wh) || 0) / 1000000;
+    });
+    svgBars($("barChart"), Object.keys(byPurpose).map((key) => ({ label: key, value: byPurpose[key] })));
+    const table = $("latestTable");
+    table.innerHTML = "<thead><tr><th>ID</th><th>Name</th><th>Value</th><th>Unit</th><th>Quality</th><th>TS</th></tr></thead><tbody>" +
+      (state.latest.length ? state.latest.slice(0, 100).map((row) =>
+        "<tr><td>" + esc(row.point_id) + "</td><td>" + esc(row.name) + "</td><td>" + esc(fmtValue(row.value)) +
+        "</td><td>" + esc(row.unit || "") + "</td><td>" + qualityTag(row.quality) + "</td><td>" + esc(fmtTime(row.ts)) + "</td></tr>"
+      ).join("") : '<tr><td colspan="6">' + esc(t("no_data")) + "</td></tr>") + "</tbody>";
+    await loadDeviceLink();
+  } catch (e) { toast(e.message, true); }
+}
+/* 质量码翻译成人话：0 正常 / 1 超时 / 2 越界（含负功率）/ 3 人工录入。
+   直接显示数字时，现场看到的是一列 0/1/2，没人会把它和「这块表数据可信吗」联系起来。 */
+function qualityTag(code) {
+  const value = Number(code);
+  if (value === 1) return '<span class="qtag warn">' + esc(t("q_timeout")) + "</span>";
+  if (value === 2) return '<span class="qtag bad">' + esc(t("q_bad")) + "</span>";
+  if (value === 3) return '<span class="qtag manual">' + esc(t("q_manual")) + "</span>";
+  return '<span class="qtag">' + esc(t("q_ok")) + "</span>";
+}
+/* 设备链路：断电的设备在这里变成「断线」，而不是让看板停在几小时前的读数上装没事。 */
+async function loadDeviceLink() {
+  const list = $("linkList");
+  if (!state.authed || !list) return;
+  try {
+    const devices = await api("/api/devices/link") || [];
+    const count = (stateName) => devices.filter((item) => item.state === stateName).length;
+    if (!devices.length) {
+      list.innerHTML = '<span class="muted">' + esc(t("link_empty")) + "</span>";
+      $("linkSummary").textContent = "0";
+      $("linkHint").hidden = true;
+      return;
+    }
+    const offline = count("offline");
+    const never = count("never");
+    const demo = count("demo");
+    const parts = [t("link_online") + " " + count("online")];
+    if (offline) parts.push(t("link_offline_n") + " " + offline);
+    if (never) parts.push(t("link_never_n") + " " + never);
+    if (demo) parts.push(t("link_demo") + " " + demo);
+    $("linkSummary").textContent = offline || never || demo
+      ? parts.join(" · ") : t("link_all_ok");
+    // 只有真的在采集的设备才谈「多久没数据」：演示/人工/停用的设备显示 stale 是噪音
+    const timed = new Set(["online", "offline"]);
+    list.innerHTML = devices.map((item) => {
+      const label = t("link_" + item.state) || item.label;
+      const stale = timed.has(item.state) && item.stale_sec !== null && item.stale_sec !== undefined
+        ? " · " + Math.round(item.stale_sec / 60) + "m" : "";
+      const title = item.last_error ? esc(item.last_error) : esc(label);
+      return '<span class="link-item ' + esc(item.state) + '" title="' + title + '">' +
+        '<span class="link-dot"></span>' +
+        '<span class="link-name">' + esc(item.name || ("#" + item.device_id)) + "</span>" +
+        '<span class="link-state">' + esc(label) + esc(stale) + "</span></span>";
+    }).join("");
+    $("linkHint").hidden = !(offline || never);
+    $("linkHint").textContent = offline || never ? t("link_hint") : "";
+  } catch (e) { /* 链路状态查不到不该把整个看板打红 */ }
+}
+
+/* ===== 配置 ===== */
+const RESOURCES = ["node", "device", "point", "energy_category", "meter", "meter_point", "tariff"];
+const FIELDS = {
+  node: ["name", "parent_id", "kind", "sort_order", "is_active", "remark"],
+  device: ["name", "node_id", "protocol", "host", "port", "parity", "timeout_ms", "retry", "poll_interval", "is_enabled", "remark"],
+  point: ["name", "device_id", "slave_id", "func_code", "reg_offset", "reg_count", "data_type", "byte_order", "scale", "offset_const", "min_val", "max_val", "unit", "is_enabled", "remark"],
+  energy_category: ["name", "unit"],
+  meter: ["name", "node_id", "category_id", "purpose", "is_counted", "is_enabled", "shutdown_power_w", "max_reading_kwh", "remark"],
+  meter_point: ["meter_id", "point_id", "role"],
+  tariff: ["name", "price_cent", "start_hour", "end_hour", "is_default"]
+};
+const INT_FIELDS = new Set(["parent_id", "node_id", "category_id", "meter_id", "point_id", "port", "timeout_ms", "retry", "poll_interval", "slave_id", "func_code", "reg_offset", "reg_count", "sort_order", "is_active", "is_enabled", "is_counted", "price_cent", "start_hour", "end_hour", "is_default"]);
+const FLOAT_FIELDS = new Set(["scale", "offset_const", "min_val", "max_val", "shutdown_power_w", "max_reading_kwh"]);
+function selectOptions(field) {
+  const map = {
+    protocol: ["modbus_tcp", "modbus_rtu_tcp", "modbus_rtu_serial", "manual"],
+    kind: ["area", "line", "room", "device_area"],
+    data_type: ["u16", "s16", "u32", "s32", "f32", "u64"],
+    byte_order: ["ABCD", "CDAB", "BADC", "DCBA"],
+    purpose: ["total", "production", "hvac", "lighting", "other"],
+    role: ["reading", "power"]
+  };
+  return map[field] || null;
+}
+function buildForm(resource, record) {
+  const form = $("cfgForm");
+  form.innerHTML = "";
+  (FIELDS[resource] || []).forEach((field) => {
+    const label = document.createElement("label");
+    label.textContent = field;
+    let input;
+    const options = selectOptions(field);
+    if (options) {
+      input = document.createElement("select");
+      options.forEach((option) => {
+        const item = document.createElement("option");
+        item.value = option; item.textContent = option;
+        input.appendChild(item);
+      });
+    } else {
+      input = document.createElement("input");
+      input.type = (field === "remark") ? "text" : "text";
+    }
+    input.dataset.field = field;
+    const value = record && record[field] !== undefined && record[field] !== null ? record[field] : "";
+    input.value = String(value);
+    label.appendChild(input);
+    form.appendChild(label);
+  });
+}
+function readForm(resource) {
+  const body = {};
+  $("cfgForm").querySelectorAll("[data-field]").forEach((input) => {
+    const field = input.dataset.field, raw = input.value.trim();
+    if (INT_FIELDS.has(field)) body[field] = raw === "" ? null : Number.parseInt(raw, 10);
+    else if (FLOAT_FIELDS.has(field)) body[field] = raw === "" ? null : Number.parseFloat(raw);
+    else body[field] = raw === "" ? null : raw;
+  });
+  return body;
+}
+async function loadConfig() {
+  if (!state.authed) { switchTab("login"); return; }
+  const select = $("cfgResource");
+  if (!select.options.length) {
+    RESOURCES.forEach((name) => {
+      const option = document.createElement("option");
+      option.value = name; option.textContent = name;
+      select.appendChild(option);
+    });
+  }
+  const resource = select.value || RESOURCES[0];
+  select.value = resource;
+  try {
+    const rows = await api("/api/config/" + resource);
+    const table = $("cfgTable");
+    const columns = FIELDS[resource] || [];
+    table.innerHTML = "<thead><tr><th>id</th>" + columns.map((c) => "<th>" + esc(c) + "</th>").join("") + "<th>op</th></tr></thead><tbody>" +
+      (rows.length ? rows.map((row) => "<tr><td>" + esc(row.id) + "</td>" +
+        columns.map((c) => "<td>" + esc(row[c]) + "</td>").join("") +
+        '<td><button class="ghost small" data-edit="' + esc(row.id) + '">' + esc(t("edit")) + '</button> ' +
+        '<button class="ghost small danger" data-del="' + esc(row.id) + '">' + esc(t("delete")) + "</button></td></tr>").join("")
+        : '<tr><td colspan="' + (columns.length + 2) + '">' + esc(t("no_data")) + "</td></tr>") + "</tbody>";
+    table.querySelectorAll("[data-edit]").forEach((button) => button.onclick = () => {
+      const record = rows.find((row) => String(row.id) === button.dataset.edit);
+      state.editing[resource] = record.id;
+      buildForm(resource, record);
+    });
+    table.querySelectorAll("[data-del]").forEach((button) => button.onclick = async () => {
+      if (!window.confirm(t("confirm_delete"))) return;
+      try { await api("/api/config/" + resource + "/" + button.dataset.del, { method: "DELETE" });
+            state.editing[resource] = null; buildForm(resource, null); await loadConfig(); toast(t("saved")); }
+      catch (e) { toast(e.message, true); }
+    });
+    if (!state.editing[resource]) buildForm(resource, null);
+    await fillSelect($("trialPoint"), async () => await api("/api/config/point"), false, "id", "name");
+  } catch (e) { toast(e.message, true); }
+}
+async function saveConfig() {
+  const resource = $("cfgResource").value || RESOURCES[0];
+  const body = readForm(resource);
+  const id = state.editing[resource];
+  try {
+    if (id) await api("/api/config/" + resource + "/" + id, { method: "PUT", body: body });
+    else await api("/api/config/" + resource, { method: "POST", body: body });
+    state.editing[resource] = null;
+    buildForm(resource, null);
+    await loadConfig();
+    toast(t("saved"));
+  } catch (e) { toast(e.message, true); }
+}
+async function trialRead() {
+  const id = $("trialPoint").value;
+  if (!id) { toast(t("select_point"), true); return; }
+  try {
+    const result = await api("/api/point/" + id + "/read", { method: "POST" });
+    $("trialResult").textContent = JSON.stringify(result, null, 2);
+  } catch (e) { $("trialResult").textContent = t("trial_fail") + ": " + e.message; toast(e.message, true); }
+}
+async function doSwitchMode() {
+  try {
+    const result = await api("/api/mode/switch", { method: "POST", body: { data_mode: $("modeSelect").value } });
+    state.mode = result.data_mode;
+    renderModeBadge();
+    toast(t("restart_hint"));
+  } catch (e) { toast(e.message, true); }
+}
+
+/* ===== 报表 ===== */
+function reportQuery() {
+  const params = [];
+  const node = $("repNode").value, purpose = $("repPurpose").value;
+  if ($("repFrom").value) params.push("from=" + dayStart($("repFrom").value));
+  if ($("repTo").value) params.push("to=" + dayStart($("repTo").value));
+  if (node) params.push("node_id=" + node);
+  if (purpose) params.push("purpose=" + encodeURIComponent(purpose));
+  return params.join("&");
+}
+async function loadReport() {
+  if (!state.authed) { switchTab("login"); return; }
+  const kind = $("repKind").value;
+  const query = reportQuery();
+  try {
+    const rows = await api("/api/" + kind + (query ? "?" + query : ""));
+    // 覆盖小时 / 停机小时：日汇总才有这两个字段（周/月是从 daily 二次聚合的，
+    // 没有「小时」概念，导出报表里也是留空而不是补 24——否则看起来像数据齐全）。
+    // 这两列的意义是解释「这天只有 3 小时数据，为什么已经定稿了」。
+    const isDaily = kind === "daily";
+    const columns = [t("rep_period"), t("rep_meter"), t("rep_purpose_col"), t("rep_node"),
+                     t("rep_energy"), t("rep_cost"), t("rep_covered"), t("rep_shutdown"),
+                     t("rep_final")];
+    const cell = (row, key) => (
+      isDaily && row[key] !== null && row[key] !== undefined ? String(row[key]) : "—"
+    );
+    const display = rows.map((row) => {
+      const item = {};
+      item[columns[0]] = fmtTime(row.period_start || row.day_start).slice(0, 16);
+      item[columns[1]] = row.meter_name || "";
+      item[columns[2]] = row.purpose || "";
+      item[columns[3]] = row.node_name || "";
+      item[columns[4]] = fmtKwh(row.energy_wh);
+      item[columns[5]] = fmtYuan(row.cost_cent);
+      item[columns[6]] = cell(row, "covered_hours");
+      item[columns[7]] = cell(row, "shutdown_hours");
+      item[columns[8]] = Number(row.is_final) === 1 ? t("yes") : t("no");
+      return item;
+    });
+    htmlTable($("repPreview"), display, columns);
+    $("repHint").textContent = t("rep_coverage_hint");
+  } catch (e) { toast(e.message, true); }
+}
+async function exportReport(fmt) {
+  const kind = $("repKind").value;
+  const query = reportQuery();
+  const params = ["kind=" + kind, "fmt=" + fmt];
+  if (query) params.push(query);
+  try {
+    const response = await fetch("/api/report/export?" + params.join("&"), { credentials: "same-origin" });
+    if (!response.ok) {
+      let body = {}; try { body = await response.json(); } catch (e) {}
+      throw new Error(body.error || ("HTTP " + response.status));
+    }
+    const blob = await response.blob();
+    const url = URL.createObjectURL(blob);
+    const anchor = document.createElement("a");
+    anchor.href = url;
+    anchor.download = "energy-" + kind + "." + fmt;
+    document.body.appendChild(anchor); anchor.click(); document.body.removeChild(anchor);
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+  } catch (e) { toast(e.message, true); }
+}
+
+/* ===== 手动录入 ===== */
+async function loadManualPage() {
+  if (!state.authed) { switchTab("login"); return; }
+  try {
+    const points = await api("/api/config/point");
+    const select = $("manPoint");
+    select.innerHTML = "";
+    points.forEach((point) => {
+      const option = document.createElement("option");
+      option.value = String(point.id); option.textContent = String(point.name);
+      select.appendChild(option);
+    });
+    const preferred = points.find((point) => String(point.name).indexOf("机械排水") >= 0);
+    if (preferred) select.value = String(preferred.id);
+    if (!$("manTs").value) {
+      const now = new Date(Date.now() - new Date().getTimezoneOffset() * 60000);
+      $("manTs").value = now.toISOString().slice(0, 16);
+    }
+    await loadManualList();
+  } catch (e) { toast(e.message, true); }
+}
+async function loadManualList() {
+  try {
+    const rows = await api("/api/manual?limit=100");
+    const table = $("manTable");
+    table.innerHTML = "<thead><tr><th>id</th><th>point</th><th>ts</th><th>value</th><th>operator</th><th>remark</th></tr></thead><tbody>" +
+      (rows.length ? rows.map((row) => "<tr><td>" + esc(row.id) + "</td><td>" + esc(row.point_name || row.point_id) +
+        "</td><td>" + esc(fmtTime(row.ts)) + "</td><td>" + esc(row.value) + "</td><td>" + esc(row.operator) +
+        "</td><td>" + esc(row.remark || "") + "</td></tr>").join("")
+        : '<tr><td colspan="6">' + esc(t("no_data")) + "</td></tr>") + "</tbody>";
+  } catch (e) { toast(e.message, true); }
+}
+async function submitManual() {
+  const rawValue = $("manValue").value.trim();
+  const body = {
+    point_id: Number($("manPoint").value),
+    ts: Math.floor(Date.parse($("manTs").value) / 1000),
+    // Number("") === 0：空着提交会把 0 当成实测值写进库，覆盖真实读数也看不出来
+    value: rawValue === "" ? NaN : Number(rawValue),
+    operator: $("manOperator").value.trim(),
+    remark: $("manRemark").value.trim()
+  };
+  if (!body.point_id || !body.ts || !body.operator || !Number.isFinite(body.value)) {
+    toast(t("failed") + (rawValue === "" ? "：" + t("value_required") : ""), true);
+    return;
+  }
+  try {
+    const result = await api("/api/manual", { method: "POST", body: body });
+    toast(t("saved") + (result.overwritten ? " / " + t("overwritten") : ""));
+    await loadManualList();
+  } catch (e) { toast(e.message, true); }
+}
+
+/* ===== 事件日志 ===== */
+async function loadEvents() {
+  if (!state.authed) { switchTab("login"); return; }
+  const params = [];
+  if ($("evLevel").value) params.push("level=" + $("evLevel").value);
+  if ($("evSource").value) params.push("source=" + $("evSource").value);
+  params.push("limit=" + ($("evLimit").value || 100));
+  try {
+    const rows = await api("/api/events?" + params.join("&"));
+    const table = $("evTable");
+    table.innerHTML = "<thead><tr><th>id</th><th>ts</th><th>level</th><th>source</th><th>code</th><th>message</th></tr></thead><tbody>" +
+      (rows.length ? rows.map((row) => "<tr><td>" + esc(row.id) + "</td><td>" + esc(fmtTime(row.ts)) +
+        "</td><td>" + esc(row.level) + "</td><td>" + esc(row.source) + "</td><td>" + esc(row.code || "") +
+        "</td><td>" + esc(row.message) + "</td></tr>").join("")
+        : '<tr><td colspan="6">' + esc(t("no_data")) + "</td></tr>") + "</tbody>";
+  } catch (e) { toast(e.message, true); }
+}
+
+/* ===== 事件绑定与启动 ===== */
+function bind() {
+  $("langBtn").onclick = () => {
+    state.lang = state.lang === "zh" ? "en" : "zh";
+    applyI18n();
+    const active = document.querySelector("nav button.active");
+    if (active) switchTab(active.dataset.tab);
+  };
+  document.querySelectorAll("nav button").forEach((button) => {
+    button.onclick = () => {
+      if (button.dataset.tab !== "login" && !state.authed) { toast(t("need_login"), true); switchTab("login"); return; }
+      switchTab(button.dataset.tab);
+    };
+  });
+  $("loginBtn").onclick = doLogin;
+  $("password").onkeydown = (event) => { if (event.key === "Enter") doLogin(); };
+  $("logoutBtn").onclick = async () => {
+    try { await api("/api/logout", { method: "POST" }); } catch (e) {}
+    // 会话过期那条路径（api() 里）会自己隐藏按钮，主动登出不补这一句就
+    // 会在登录页顶部留一个「退出登录」，看着像没退干净
+    state.authed = false; state.mustChangePassword = false;
+    $("logoutBtn").style.display = "none";
+    switchTab("login");
+  };
+  $("dashRefresh").onclick = loadDashboard;
+  $("cfgRefresh").onclick = loadConfig;
+  $("cfgResource").onchange = () => { state.editing = {}; loadConfig(); };
+  $("cfgSave").onclick = saveConfig;
+  // 「重置」= 放弃当前编辑态转新增。必须同时清掉 editing，否则随后保存会走
+  // PUT /api/config/{res}/{旧ID}，把刚才点开的那条记录静默覆盖掉。
+  $("cfgNew").onclick = () => {
+    const res = $("cfgResource").value || RESOURCES[0];
+    state.editing[res] = null;
+    buildForm(res, null);
+  };
+  $("trialBtn").onclick = trialRead;
+  $("modeSwitchBtn").onclick = doSwitchMode;
+  $("repLoad").onclick = loadReport;
+  $("repXlsx").onclick = () => exportReport("xlsx");
+  $("repPdf").onclick = () => exportReport("pdf");
+  $("pwSubmit").onclick = submitPasswordChange;
+  $("cpSubmit").onclick = submitConfigPassword;
+  $("manSubmit").onclick = submitManual;
+  $("evRefresh").onclick = loadEvents;
+}
+async function init() {
+  // 侧栏版本号取自后端 /healthz，避免每次发版都改前端静态文案（改漏就是文档漂移）
+  try {
+    const response = await fetch("/healthz");
+    const info = await response.json().catch(() => null);
+    if (info && info.version) $("appVer").textContent = "v" + info.version + " · MIT";
+  } catch (e) { /* 探活失败不阻断页面 */ }
+  try {
+    await loadFilters();
+  } catch (e) { /* 未登录时静默，登录后再加载 */ }
+  applyI18n();
+  bind();
+  await loadSession();
+}
+init();
+</script>
+</body>
+</html>
